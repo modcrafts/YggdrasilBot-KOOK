@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic_ai import RunContext
 
@@ -222,14 +223,18 @@ async def read_url(ctx: RunContext[Deps], url_or_handle: str, page: int = 1, bro
     )
     ctx.deps.notes.show(ctx.tool_call_id, page_info)
     more = _pages_note(res.page, res.pages, capped=res.truncated)
-    images = _image_handles(ctx, res.images, "web", res.image_labels)
+    images = _image_handles(ctx, res.images, "web", res.final_url, res.image_labels)
     return f"标题：{res.title}\n地址：{res.final_url}{more}\n\n{res.text}{images}"
 
 
-def _image_handles(ctx: RunContext[Deps], urls: list[str], source: str, labels: list[str] | None = None) -> str:
-    """Register third-party image URLs as img#N handles; the line to append. 图 N is the numbering in the text
-    (X posts); a generic page's pictures carry a label instead (alt text, size)."""
-    keys = [ctx.deps.handles.add("image", {"url": url, "source": source}) for url in urls]
+def _image_handles(
+    ctx: RunContext[Deps], urls: list[str], source: str, page_url: str, labels: list[str] | None = None
+) -> str:
+    """Register third-party images with their page's origin, then format the numbered handles and any labels."""
+    data = {"source": source}
+    if urls and (referer := _origin(page_url)):
+        data["referer"] = referer
+    keys = [ctx.deps.handles.add("image", {"url": url, **data}) for url in urls]
     labels = labels or []
     shown = "、".join(
         f"图 {i} = {key}" + (f"（{labels[i - 1]}）" if i <= len(labels) and labels[i - 1] else "")
@@ -237,6 +242,16 @@ def _image_handles(ctx: RunContext[Deps], urls: list[str], source: str, labels: 
         if key
     )
     return f"\n\n图片句柄（用 view_image 查看，也能作 generate_image 的参考图）：{shown}" if shown else ""
+
+
+def _origin(page_url: str) -> str | None:
+    """Return the page's HTTP origin for the image request's Referer."""
+    try:
+        parts = urlsplit(page_url)
+    except ValueError:
+        return None
+    host = parts.netloc.rsplit("@", 1)[-1]
+    return f"{parts.scheme}://{host}/" if parts.scheme in ("http", "https") and host else None
 
 
 def _pages_note(page: int, pages: int, *, capped: bool) -> str:
@@ -271,7 +286,7 @@ async def read_x(ctx: RunContext[Deps], url_or_id: str, page: int = 1) -> str:
         PageDisplay(url=ref, final_url=post.url, title=title, via=post.via, page=page, pages=len(pages)),
     )
     more = _pages_note(page, len(pages), capped=False)
-    images = _image_handles(ctx, [m.url for m in post.images()], "x") if page == 1 else ""
+    images = _image_handles(ctx, [m.url for m in post.images()], "x", post.url) if page == 1 else ""
     return f"标题：{title}\n地址：{post.url}{more}\n\n{pages[page - 1]}{images}"
 
 

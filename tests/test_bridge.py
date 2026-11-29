@@ -241,7 +241,7 @@ async def test_a_job_grant_resolves_the_requesting_runs_handles_as_text_and_byte
     await fake_redis.hset(job_key(job.id), mapping=job.to_hash())  # pyright: ignore[reportArgumentType, reportGeneralTypeIssues]
     downloads: list[str] = []
 
-    async def download(url: str, max_bytes: int, *, guarded: bool = False) -> bytes:
+    async def download(url: str, max_bytes: int, *, guarded: bool = False, referer: str | None = None) -> bytes:
         downloads.append(url)
         return png("red")
 

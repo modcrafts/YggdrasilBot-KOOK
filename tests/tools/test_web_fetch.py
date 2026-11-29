@@ -9,8 +9,11 @@ from collections.abc import AsyncIterator, Callable, Mapping
 import httpx
 import pytest
 
+from tests.support.agent import run_ctx
 from tests.support.files import text_pdf
 from tests.support.routes import Answer, Routes
+from yggdrasil.agent import media
+from yggdrasil.agent.tools import web as web_tools
 from yggdrasil.tools.errors import ToolError
 from yggdrasil.tools.web import Extracted, RemoteFetch, read_url
 from yggdrasil.tools.web.model import ImageLink, Unreadable
@@ -38,6 +41,21 @@ def _page(title: str, body: str) -> str:
 THREE_PAGES = Extracted("https://example.com/a", "标题", "\n\n".join(["甲" * 40, "乙" * 40, "丙" * 40]), "http")
 
 
+async def test_page_image_handle_keeps_its_label_and_sends_the_page_origin(
+    local_tier: LocalTier, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page_url = "https://example.com/thread/1?view=full"
+    image_url = "https://img.example.com/a.jpg"
+    local_tier(Extracted(page_url, "帖子", "正文", "http", images=[image_url], image_labels=["封面"]))
+    ctx = run_ctx()
+    assert "图 1 = img#1（封面）" in str(await web_tools.read_url(ctx, page_url))
+
+    cdn = Routes({image_url: httpx.Response(200, content=b"jpg")})
+    monkeypatch.setattr(media, "guarded_client", cdn.client)
+    assert await media.media_bytes(ctx.deps.handles.items["img#1"], 1024) == (b"jpg", "file")
+    assert [r.headers.get("referer") for r in cdn.seen] == ["https://example.com/"]
+
+
 async def test_read_url_selects_page_and_caches(local_tier: LocalTier) -> None:
     reads = local_tier(THREE_PAGES)
     first = await read_url("https://example.com/a", max_chars=50)
@@ -51,6 +69,12 @@ async def test_read_url_page_out_of_range(local_tier: LocalTier) -> None:
     local_tier(THREE_PAGES)
     with pytest.raises(ToolError, match="共 3 页"):
         await read_url("https://example.com/a", max_chars=50, page=4)
+
+
+async def test_read_url_reads_a_hash_route_as_its_page(local_tier: LocalTier) -> None:
+    reads = local_tier(THREE_PAGES)
+    await read_url("https://music.163.com/#/song?id=123456")
+    assert reads == ["https://music.163.com/song?id=123456"]
 
 
 # --------------------------------------------------------------------------- plain HTTP

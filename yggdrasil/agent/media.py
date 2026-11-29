@@ -44,9 +44,11 @@ class MediaTooLarge(ToolError):
     """An attachment is larger than the caller allows."""
 
 
-async def download(url: str, max_bytes: int, *, guarded: bool = False) -> bytes:
+async def download(url: str, max_bytes: int, *, guarded: bool = False, referer: str | None = None) -> bytes:
+    """Download an attachment, optionally through the SSRF guard and with its referring page's origin."""
     client = guarded_client(timeout=60) if guarded else httpx.AsyncClient(timeout=60, follow_redirects=True)
-    async with client, client.stream("GET", url, headers={"User-Agent": "Mozilla/5.0"}) as resp:
+    headers = {"User-Agent": "Mozilla/5.0"} | ({"Referer": referer} if referer else {})
+    async with client, client.stream("GET", url, headers=headers) as resp:
         resp.raise_for_status()
         chunks, size = [], 0
         async for chunk in resp.aiter_bytes():
@@ -73,11 +75,13 @@ async def media_bytes(h: Handle, max_bytes: int, *, made: Mapping[str, bytes] | 
         what = "图片" if h.kind == "image" else "文件"
         raise ToolError(f"拿不到{what}的下载地址")
     guarded = bool(data.get("source")) and data.get("source") != "kook"
+    referer = data.get("referer") if guarded else None
     try:
-        return await download(url, max_bytes, guarded=guarded), name
+        blob = await download(url, max_bytes, guarded=guarded, referer=referer if isinstance(referer, str) else None)
     except httpx.HTTPStatusError as e:
         what = "图片" if h.kind == "image" else "文件"
         raise ToolError(f"下载{what}失败（HTTP {e.response.status_code}）") from e
+    return blob, name
 
 
 def is_image(blob: bytes) -> bool:
