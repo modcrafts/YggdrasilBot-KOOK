@@ -309,7 +309,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         id="generate_image",
         name="AI 画图",
         category="render",
-        description="按文本提示词生成图片或基于参考图改图并直接发送到频道（默认关闭）。",
+        description="按任务或用户指定选择快速 / 精细画图，支持参考图编辑与 GIF 动图，生成后直接发送（默认关闭）。",
         handlers=("chat",),
         param_keys=("generate_image_max_references",),
         related_route="/routes",
@@ -871,10 +871,13 @@ def _diagnose_tool(
         pname = (
             providers[img_route.provider_id].name if img_route.provider_id in providers else f"#{img_route.provider_id}"
         )
+        precise = routes.get("image_precise")
+        precise_note = f"精细：{precise.model}" if precise else "精细路由未配置"
         return (
             "ready",
             "画图路由就绪",
-            f"使用 {pname} / {img_route.model}（参考图上限 {t.generate_image_max_references} 张）",
+            f"快速 / 默认：{pname} / {img_route.model}；{precise_note}"
+            f"（参考图上限 {t.generate_image_max_references} 张）",
         )
 
     if spec.id == "sandbox":

@@ -99,6 +99,29 @@ flowchart LR
    ```
 6. **Connect & sync KOOK**: Open the dashboard (`http://localhost:5173`), go to **设置 → KOOK 连接** to save/verify your Bot Token, then open **频道** and click **从 KOOK 同步** to import your `服务器 ▸ 分组 ▸ 频道` hierarchy and enable the desired categories/channels.
 
+### Image generation
+
+The `image` (fast/default) and `image_precise` routes support GPT Image 2, 2.5 Sunburst/Flare, and 2.6 Sunburst/Flare through
+[OpenAI's Images API](https://developers.openai.com/api/reference/resources/images/methods/generate).
+Use your provider's exact model ID and `{"api": "openai"}` for an OpenAI-compatible gateway.
+Configure Flare on **画图（快速 / 默认）** (`image`) and Sunburst on **画图（精细）** (`image_precise`).
+The chat model selects a tier in `generate_image`: ordinary illustrations/drafts use `fast`, dense text,
+complex layouts and edits requiring precise detail retention use `precise`. Explicit user choices take priority.
+Model IDs remain administrator-configured; chat users cannot supply arbitrary providers or models.
+An unavailable precise route is reported rather than silently replaced by the fast route.
+Text prompts use `/images/generations`; reference images use `/images/edits`.
+Aspect ratios are translated to pixel `size` (e.g. `16:9` → `1536x864`); an explicit route `size` wins.
+Parameters such as `quality`, `output_format`, `background`, and `complexity` pass through to the selected API.
+OpenRouter retains its `/images` protocol and can be selected with `{"api": "openrouter"}`.
+For animations, users can ask for a GIF; the tool sets `output_format="gif"` and can set `frame_count` (2–16)
+and `frame_duration_ms` (20–2000). Both tiers use the same animation workflow, including reference-image edits.
+Frame options may also be set as route defaults. The GIF is retained intact through moderation and KOOK upload,
+including frames, timings and looping; only the moderation model receives a sampled frame sheet.
+Automatic GIF sizes use smaller frames to leave room for animation in the request pixel budget;
+an explicitly configured `size` still wins. The channel tool delivers PNG, JPEG, WebP, and GIF;
+SVG output requires a separate rendering workflow.
+See [the compatibility design](EXTENDING.md#7-llm-接口兼容的职责边界) before adding another adapter.
+
 ### Sticker drop decisions
 
 Configure **模型路由 → 决策（表情包）** (`sticker_pick`) with a model that supports the

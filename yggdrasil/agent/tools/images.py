@@ -3,10 +3,13 @@
 import asyncio
 import io
 from collections import Counter
-from typing import Any, Literal
+from dataclasses import replace
+from typing import Annotated, Any, Literal
 
 from PIL import Image
+from pydantic import Field
 from pydantic_ai import ModelRetry, RunContext
+from pydantic_ai.tools import ToolDefinition
 
 from yggdrasil.agent.deps import Deps
 from yggdrasil.agent.media import IMAGE_MAX_DOWNLOAD, compact_image, fit_image, load_image, media_bytes, media_type
@@ -15,8 +18,10 @@ from yggdrasil.agent.tools.base import chat_tool, resolve_ref
 from yggdrasil.config import APP_CONFIG
 from yggdrasil.core.log import LOGGER
 from yggdrasil.delivery.send import send_image
-from yggdrasil.llm.registry import ImageError, generate_images
+from yggdrasil.llm.images import ImageError, ImageOptions, ImageVariant, OutputFormat
+from yggdrasil.llm.registry import generate_images
 from yggdrasil.moderation.image import ImageVerdict, check_image
+from yggdrasil.runtime import snapshot
 from yggdrasil.settings import Settings
 from yggdrasil.tools import render as renderer
 from yggdrasil.tools.errors import ToolError
@@ -35,6 +40,9 @@ def _verify_image(blob: bytes) -> None:
 
 def _decode_image(blob: bytes) -> bytes:
     _verify_image(blob)
+    with Image.open(io.BytesIO(blob)) as img:
+        if img.format in ("GIF", "WEBP") and getattr(img, "is_animated", False):
+            return blob  # Outbound animation stays intact; moderation builds its own frame sheet.
     return fit_image(blob)
 
 
@@ -183,6 +191,19 @@ MAX_REFERENCES = 4
 type AspectRatio = Literal["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "21:9"]
 
 
+async def prepare_generate_image(_ctx: RunContext[Deps], definition: ToolDefinition) -> ToolDefinition:
+    snap = snapshot()
+    available = []
+    for variant, task in (("fast", "image"), ("precise", "image_precise")):
+        route = snap.routes.get(task)
+        provider = snap.providers.get(route.provider_id) if route else None
+        available.append(
+            f"{variant}={route.model}" if route and provider and provider.enabled else f"{variant} 未配置或已停用"
+        )
+    note = "当前画图路由：" + "；".join(available) + "。按已配置路由选择；用户指定的档位不可用时说明情况。"
+    return replace(definition, description=f"{definition.description or ''}\n{note}")
+
+
 @chat_tool("generate_image")
 async def generate_image(
     ctx: RunContext[Deps],
@@ -190,8 +211,20 @@ async def generate_image(
     references: list[str] | None = None,
     aspect_ratio: AspectRatio = "auto",
     text: str = "",
+    variant: ImageVariant = "fast",
+    output_format: OutputFormat | None = None,
+    frame_count: Annotated[int, Field(ge=2, le=16)] | None = None,
+    frame_duration_ms: Annotated[int, Field(ge=20, le=2000)] | None = None,
 ) -> str:
-    """画图：按描述生成一张图，或参照聊天里的图改图。画好后直接发送到当前频道；没有别的要说就选 mode=done。"""
+    """画图：按描述生成一张图，或参照聊天里的图改图。画好后直接发送到当前频道；没有别的要说就选 mode=done。
+
+    variant: fast 用快速画图路由（建议 Flare），precise 用精细路由（建议 Sunburst）。
+    用户明确指定系列或快/精细时优先遵从；否则普通插画、配图和草稿选 fast，
+    精细路由已配置时，密集文字、复杂排版、需要精确保留细节的改图选 precise；仅配置 fast 时普通请求用 fast。
+    用户明确要求 precise 而精细路由不可用时说明情况，不自行降档。
+    用户要求动图、动画或循环 GIF 时 output_format="gif"，在 prompt 描述动作与循环。
+    frame_count（2–16）和 frame_duration_ms（20–2000）只用于 GIF；未指定则使用路由/上游默认值。
+    """
     deps = ctx.deps
     max_refs = deps.settings.tools.generate_image_max_references
     if len(references or []) > max_refs:
@@ -204,7 +237,13 @@ async def generate_image(
         refs.append((img.data, img.content.media_type))
     try:
         result = await generate_images(
-            prompt, references=refs, aspect_ratio=None if aspect_ratio == "auto" else aspect_ratio
+            prompt,
+            references=refs,
+            aspect_ratio=None if aspect_ratio == "auto" else aspect_ratio,
+            variant=variant,
+            options=ImageOptions(
+                output_format=output_format, frame_count=frame_count, frame_duration_ms=frame_duration_ms
+            ),
         )
     except ImageError as e:
         raise ToolError(f"画图失败：{e}") from e
