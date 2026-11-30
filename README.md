@@ -99,6 +99,18 @@ flowchart LR
    ```
 6. **Connect & sync KOOK**: Open the dashboard (`http://localhost:5173`), go to **设置 → KOOK 连接** to save/verify your Bot Token, then open **频道** and click **从 KOOK 同步** to import your `服务器 ▸ 分组 ▸ 频道` hierarchy and enable the desired categories/channels.
 
+### Sticker drop decisions
+
+Configure **模型路由 → 决策（表情包）** (`sticker_pick`) with a model that supports the
+[Decisions API](https://developers.openai.com/api/docs/guides/decisions), rather than an ordinary chat model.
+For OpenAI-compatible gateways, use the provider's usual base URL (e.g. `https://gateway.example/v1`)
+and route parameters `{"api": "openai"}`; requests go to `/v1/decisions`.
+OpenRouter URLs are detected automatically and retain `/api/alpha/decisions`; gateways serving that
+protocol can set `{"api": "openrouter"}`. The `api` parameter selects the transport and is not sent upstream.
+Decisions currently only judge sticker timing and selection, with an explicit skip option when no sticker fits.
+The client uses typed questions and answers; provider-specific encoding and validation live in `llm/decisions.py`. This route does not use chat thinking parameters,
+fallback models, or UsageLimits; a failed request waits for the next scheduled attempt.
+
 ---
 
 ## Development & Verification
