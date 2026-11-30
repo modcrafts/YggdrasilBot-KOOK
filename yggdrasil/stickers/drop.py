@@ -34,6 +34,8 @@ REPEAT_PENALTY = 0.2
 MAX_AGE_S = 120
 POLL_S = 2
 LINE_MAX_CHARS = 80
+# Decisions allows 255 choices; reserve one for the explicit skip option.
+MAX_CANDIDATES = 254
 
 
 def sent_key(channel_id: str) -> str:
@@ -175,7 +177,9 @@ async def maybe_drop(channel_id: str, *, now: datetime | None = None, rng: rando
     for member, _ in sent:
         sid = int(member.split(":", 1)[0])
         repeats[sid] = repeats.get(sid, 0) + 1
-    picks = sample(candidates, [weight(c.uses, repeats.get(c.id, 0)) for c in candidates], cfg.candidates, rng)
+    picks = sample(
+        candidates, [weight(c.uses, repeats.get(c.id, 0)) for c in candidates], min(cfg.candidates, MAX_CANDIDATES), rng
+    )
     bot_name = settings.persona.name
     people = await people_for(guild_id, recent, bot_name=bot_name)
     state = {
