@@ -26,6 +26,7 @@ from yggdrasil.crypto import decrypt, encrypt, mask
 from yggdrasil.db.models import EmbedSpace, Provider, SearchProvider, SettingsDoc, TaskRoute
 from yggdrasil.db.session import get_session
 from yggdrasil.llm.catalog import ModelCaps
+from yggdrasil.llm.registry import OPENAI_API_FORMATS
 from yggdrasil.ops.tools import _KOOK_NEVER, OPS_TOOL_SPECS, OpsToolCategory
 from yggdrasil.runtime import (
     GMOD_SERVERS_KEY,
@@ -739,7 +740,12 @@ def _describe_provenance_from_db(
         return "ready", "独立凭据", f"使用独立加密凭据（{base}）"
 
     for cand in providers.values():
-        if cand.enabled and cand.api_format == "openai" and cand.api_key and "api.openai.com" in cand.base_url.lower():
+        if (
+            cand.enabled
+            and cand.api_format in OPENAI_API_FORMATS
+            and cand.api_key
+            and "api.openai.com" in cand.base_url.lower()
+        ):
             return "ready", f"自动匹配 {cand.name}", f"自动匹配 OpenAI 官方提供商「{cand.name}」"
 
     if APP_CONFIG.openai_api_key.strip():
@@ -1332,7 +1338,12 @@ async def test_provenance_tool(body: ProvenanceTestIn) -> ProvenanceTestOut:
             (
                 p
                 for p in providers.values()
-                if p.enabled and p.api_format == "openai" and p.api_key and "api.openai.com" in p.base_url.lower()
+                if (
+                    p.enabled
+                    and p.api_format in OPENAI_API_FORMATS
+                    and p.api_key
+                    and "api.openai.com" in p.base_url.lower()
+                )
             ),
             None,
         )

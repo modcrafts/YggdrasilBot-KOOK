@@ -85,6 +85,8 @@ export type AliasesResult = {
     unmatched?: Array<string>;
 };
 
+export type ApiFormat = 'openai' | 'openai_responses' | 'anthropic';
+
 /**
  * ArchiveIn
  */
@@ -2873,10 +2875,7 @@ export type ProviderIn = {
      * Enabled
      */
     enabled?: boolean;
-    /**
-     * Api Format
-     */
-    api_format?: 'openai' | 'anthropic';
+    api_format?: ApiFormat;
 };
 
 /**

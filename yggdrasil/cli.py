@@ -145,7 +145,7 @@ def main() -> None:
     p.add_argument("name")
     p.add_argument("base_url")
     p.add_argument("--key-env")
-    p.add_argument("--format", choices=["openai", "anthropic"], default="openai")
+    p.add_argument("--format", choices=["openai", "openai_responses", "anthropic"], default="openai")
     p.set_defaults(fn=provider_add)
 
     p = sub.add_parser("provider-refresh", help="fetch /models for a provider")

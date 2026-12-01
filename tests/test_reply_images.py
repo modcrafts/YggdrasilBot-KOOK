@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 import pytest
 from pydantic_ai import ModelRetry
-from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, RetryPromptPart
+from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, RetryFeedbackPart, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai.usage import UsageLimits
 
@@ -125,7 +125,7 @@ class Run:
             for m in self.requests[-1]
             if isinstance(m, ModelRequest)
             for p in m.parts
-            if isinstance(p, RetryPromptPart)
+            if isinstance(p, RetryFeedbackPart) or (isinstance(p, ToolReturnPart) and p.outcome == "retried")
         ]
 
 
